@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'resume_scoring_service.dart';
 
 class FirestoreService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -10,6 +11,7 @@ class FirestoreService {
   /// Get recruiter profile data from 'recruiter' collection
   Future<Map<String, dynamic>?> getRecruiterData() async {
     final email = currentUserEmail;
+    print("email: $email");
     if (email == null) return null;
 
     final doc = await _firestore.collection('recruiter').doc(email).get();
@@ -134,24 +136,135 @@ class FirestoreService {
     return jobsData;
   }
 
-  /// Get applicants for a specific job
+  /// Get applicants for a specific job, scored and ranked
   Future<List<Map<String, dynamic>>> getApplicants({
     required String companyName,
     required String jobRole,
   }) async {
+    // Fetch the job doc to get skillsRequired
+    final jobDoc = await _firestore
+        .collection('openings')
+        .doc(companyName)
+        .collection('jobs')
+        .doc(jobRole)
+        .get();
+    final jobData = jobDoc.data() ?? {};
+    final jobSkills = (jobData['skillsRequired'] as List<dynamic>?)
+            ?.map((e) => e.toString())
+            .toList() ??
+        [];
+
     final snapshot = await _firestore
         .collection('openings')
         .doc(companyName)
         .collection('jobs')
         .doc(jobRole)
         .collection('applicants')
-        .orderBy('appliedAt', descending: true)
         .get();
 
-    return snapshot.docs.map((doc) {
-      final data = doc.data();
-      data['id'] = doc.id;
-      return data;
-    }).toList();
+    final List<Map<String, dynamic>> applicants = [];
+    final ResumeScoringService scoringService = ResumeScoringService();
+
+    for (var doc in snapshot.docs) {
+      final email = doc.id;
+      final applicationData = doc.data();
+
+      // Fetch candidate details
+      final candidateDoc =
+          await _firestore.collection('Candidates').doc(email).get();
+      final candidateData =
+          candidateDoc.exists ? (candidateDoc.data() ?? {}) : {};
+
+      // Fetch resumeProfiles subcollection
+      final resumeSnap = await _firestore
+          .collection('Candidates')
+          .doc(email)
+          .collection('resumeProfiles')
+          .get();
+      Map<String, dynamic> resumeData = {};
+      if (resumeSnap.docs.isNotEmpty) {
+        resumeData = resumeSnap.docs.first.data();
+      }
+
+      // Compute score if not already stored
+      double score = (applicationData['resumeScore'] as num?)?.toDouble() ?? -1;
+      Map<String, dynamic>? scoreDetails = applicationData['scoreDetails'] as Map<String, dynamic>?;
+
+      if (score < 0 || scoreDetails == null) {
+        final scoreData = await scoringService.computeScore(
+          email: email,
+          jobSkillsRequired: jobSkills,
+        );
+        score = (scoreData['totalScore'] as num).toDouble();
+        scoreDetails = scoreData;
+
+        await scoringService.storeScore(
+          companyName: companyName,
+          jobRole: jobRole,
+          email: email,
+          scoreData: scoreData,
+        );
+      }
+
+      applicants.add({
+        ...applicationData,
+        ...candidateData,
+        'resumeProfile': resumeData,
+        'resumeScore': score,
+        'scoreDetails': scoreDetails,
+        'id': email,
+      });
+    }
+
+    // Sort by resumeScore descending (highest first)
+    applicants.sort((a, b) {
+      final aScore = (a['resumeScore'] as num?) ?? 0;
+      final bScore = (b['resumeScore'] as num?) ?? 0;
+      return bScore.compareTo(aScore);
+    });
+
+    return applicants;
+  }
+
+  /// Update the applicant's status in the job's applicants subcollection and the candidate's personal applications subcollection
+  Future<void> updateApplicantStatus({
+    required String companyName,
+    required String jobRole,
+    required String email,
+    required String newStatus,
+  }) async {
+    // 1. Update under the recruiter's job posting
+    final applicantRef = _firestore
+        .collection('openings')
+        .doc(companyName)
+        .collection('jobs')
+        .doc(jobRole)
+        .collection('applicants')
+        .doc(email);
+        
+    await applicantRef.update({
+      'status': newStatus,
+      'statusUpdatedAt': FieldValue.serverTimestamp(),
+    });
+
+    // Fetch the updated document
+    final docSnap = await applicantRef.get();
+
+    // 2. Update under the candidate's personal applications tracking
+    final applicationId = '${companyName}_$jobRole'.replaceAll(' ', '_');
+    print(applicationId);
+    try {
+      if (docSnap.exists) {
+        await _firestore
+            .collection('Candidates')
+            .doc(email)
+            .collection('applications')
+            .doc(applicationId)
+            .set(docSnap.data()!, SetOptions(merge: true));
+      }
+    } catch (e) {
+      // Just catch in case the document doesn't exist for some reason
+      print('Failed to sync status to candidate applications: $e');
+    }
   }
 }

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../services/firestore_service.dart';
+import 'applicant_details_screen.dart';
 
 class ReviewApplicationsTab extends StatefulWidget {
   const ReviewApplicationsTab({super.key});
@@ -230,63 +231,159 @@ class _JobApplicantsTileState extends State<_JobApplicantsTile> {
   }
 
   Widget _buildApplicantCard(Map<String, dynamic> applicant) {
-    return Container(
+    return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.grey[50],
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        side: BorderSide(color: Colors.grey.shade200),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: Colors.grey.shade200),
       ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: Colors.blueAccent.withValues(alpha: 0.1),
-            child: Text(
-              (applicant['name'] ?? 'U')[0].toUpperCase(),
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Colors.blueAccent,
+      color: Colors.grey[50],
+      child: InkWell(
+        onTap: () async {
+          final result = await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => ApplicantDetailsScreen(
+                applicant: applicant,
+                companyName: widget.job['companyName'] ?? '',
+                jobRole: widget.job['role'] ?? '',
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  applicant['name'] ?? 'Unknown',
+          );
+          if (result == true) {
+            // Force reload applicants if status changed
+            setState(() => _hasLoaded = false);
+            _loadApplicants();
+          }
+        },
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              CircleAvatar(
+                backgroundColor: Colors.blueAccent.withValues(alpha: 0.1),
+                child: Text(
+                  (applicant['name'] ?? 'U')[0].toUpperCase(),
                   style: const TextStyle(
-                    fontWeight: FontWeight.w600,
-                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.blueAccent,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  applicant['id'] ?? '',
-                  style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      applicant['name'] ?? 'Unknown',
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      applicant['id'] ?? '',
+                      style: TextStyle(
+                        fontSize: 13, 
+                        color: Colors.blueAccent[700],
+                        decoration: TextDecoration.underline,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        if (applicant['cgpa'] != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.green.shade50,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              'CGPA: ${applicant['cgpa']}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.green[700],
+                              ),
+                            ),
+                          ),
+                        if (applicant['resumeScore'] != null)
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                            decoration: BoxDecoration(
+                              color: Colors.deepPurple.shade50,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              'Score: ${applicant['resumeScore']}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.deepPurple[700],
+                              ),
+                            ),
+                          ),
+                        if (applicant['status'] != null)
+                          _buildStatusBadge(applicant['status']),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              Icon(Icons.chevron_right, color: Colors.grey[400]),
+            ],
           ),
-          if (applicant['cgpa'] != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: Colors.green.shade50,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                'CGPA: ${applicant['cgpa']}',
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Colors.green[700],
-                ),
-              ),
-            ),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusBadge(String status) {
+    Color bgColor;
+    Color textColor;
+
+    switch (status.toLowerCase()) {
+      case 'qualified to online interview':
+      case 'qualified':
+        bgColor = Colors.green.shade50;
+        textColor = Colors.green[700]!;
+        break;
+      case 'interview scheduled':
+        bgColor = Colors.indigo.shade50;
+        textColor = Colors.indigo[700]!;
+        break;
+      case 'rejected':
+        bgColor = Colors.red.shade50;
+        textColor = Colors.red[700]!;
+        break;
+      case 'under review':
+      default:
+        bgColor = Colors.orange.shade50;
+        textColor = Colors.orange[800]!;
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        status,
+        style: TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+          color: textColor,
+        ),
       ),
     );
   }
