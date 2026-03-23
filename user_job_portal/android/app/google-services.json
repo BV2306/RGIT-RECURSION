@@ -1,0 +1,48 @@
+{
+  "project_info": {
+    "project_number": "519234849331",
+    "project_id": "rgit-recursion",
+    "storage_bucket": "rgit-recursion.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:519234849331:android:b29bb89c7bbd0ca4f4b146",
+        "android_client_info": {
+          "package_name": "com.example.admin_job_portal"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAVq7OnTvqHoUmbjKP-OPUDyytH3IzCRvE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:519234849331:android:e6a6024ecd86a599f4b146",
+        "android_client_info": {
+          "package_name": "com.example.user_job_portal"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAVq7OnTvqHoUmbjKP-OPUDyytH3IzCRvE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
