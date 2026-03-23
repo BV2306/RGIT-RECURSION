@@ -1,10 +1,49 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:user_job_portal/jobs/find_jobs.dart';
 import 'package:user_job_portal/profile.dart';
-// Ensure you have this file created
+import '../services/job_recommendation_service.dart';
 
-class JobExplorationPage extends StatelessWidget {
+class JobExplorationPage extends StatefulWidget {
   const JobExplorationPage({super.key});
+
+  @override
+  State<JobExplorationPage> createState() => _JobExplorationPageState();
+}
+
+class _JobExplorationPageState extends State<JobExplorationPage> {
+  final JobRecommendationService _recommendationService = JobRecommendationService();
+  final JobService _jobService = JobService(); // Borrowed from find_jobs.dart for apply button
+  final User? currentUser = FirebaseAuth.instance.currentUser;
+  
+  List<Map<String, dynamic>> _recommendedJobs = [];
+  bool _isLoading = true;
+  String _topMatchScore = "0%";
+  double _topMatchValue = 0.0;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadRecommendations();
+  }
+
+  Future<void> _loadRecommendations() async {
+    final jobs = await _recommendationService.getTopRecommendations();
+    if (mounted) {
+      setState(() {
+        _recommendedJobs = jobs;
+        if (jobs.isNotEmpty) {
+          _topMatchScore = jobs.first['matchString'];
+          _topMatchValue = jobs.first['matchPercentage'];
+        }
+        _isLoading = false;
+      });
+    }
+  }
+
+  void _showMsg(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -18,8 +57,8 @@ class JobExplorationPage extends StatelessWidget {
             children: [
               const SizedBox(height: 20),
               
-              // Correctly passing context and hardcoded name
-              _buildHeader(context, "Niraj Ukare"), 
+              // Correctly passing context and dynamically finding user name
+              _buildHeader(context, currentUser?.displayName ?? "User"), 
               
               const SizedBox(height: 25),
               _buildProfileStatusCard(),
@@ -34,9 +73,15 @@ class JobExplorationPage extends StatelessWidget {
               ),
               const SizedBox(height: 15),
               
-              // Placeholder for Job Cards - You can add your list here later
-              // _buildSampleJobCard("Machine Learning Engineer", "Google", "98% Match"),
-              _buildSampleJobCard("Ai Matching Screen Coming Soon ", " ", ""),
+              if (_isLoading)
+                const Center(child: Padding(
+                  padding: EdgeInsets.all(40.0),
+                  child: CircularProgressIndicator(color: Colors.deepPurple),
+                ))
+              else if (_recommendedJobs.isEmpty)
+                const Center(child: Text("Update your Profile skills to see AI Matches!"))
+              else
+                ..._recommendedJobs.map((job) => _buildTopJobCard(job)),
             ],
           ),
         ),
@@ -110,11 +155,11 @@ class JobExplorationPage extends StatelessWidget {
           const SizedBox(height: 10),
           Row(
             children: [
-              const Text("85%", style: TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
+              Text(_topMatchScore, style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.bold)),
               const SizedBox(width: 15),
               Expanded(
                 child: LinearProgressIndicator(
-                  value: 0.85,
+                  value: _topMatchValue,
                   backgroundColor: Colors.white24,
                   color: Colors.greenAccent,
                   borderRadius: BorderRadius.circular(10),
@@ -153,28 +198,75 @@ class JobExplorationPage extends StatelessWidget {
     );
   }
 
-  Widget _buildSampleJobCard(String title, String company, String match) {
+  Widget _buildTopJobCard(Map<String, dynamic> job) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.only(bottom: 15),
+      padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(15),
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)],
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
-              Text(company, style: const TextStyle(color: Colors.grey)),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(job['companyName'] ?? "Company",
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.deepPurple)),
+                  Text(job['role'] ?? "Role",
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                ],
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(color: Colors.green.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
+                child: Text(job['matchString'] ?? "", style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 11)),
+              ),
             ],
           ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: Colors.green.shade50, borderRadius: BorderRadius.circular(10)),
-            child: Text(match, style: const TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12)),
+          const SizedBox(height: 15),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: (job['skillsRequired'] is List ? job['skillsRequired'] as List : [])
+              .take(4)
+              .map((s) => Chip(
+                label: Text(s.toString(), style: const TextStyle(fontSize: 10)),
+                backgroundColor: Colors.grey.shade100,
+                padding: EdgeInsets.zero,
+              )).toList(),
+          ),
+          const SizedBox(height: 15),
+          ElevatedButton(
+            onPressed: () async {
+              if (currentUser == null) {
+                _showMsg("Please login to apply");
+                return;
+              }
+              try {
+                await _jobService.applyToJob(
+                  docPath: job['docPath'],
+                  email: currentUser!.email!,
+                  name: currentUser!.displayName ?? currentUser!.email!.split('@').first,
+                  role: job['role'] ?? "Unknown Role",
+                  companyName: job['companyName'] ?? "Unknown Company",
+                );
+                _showMsg("Success! Applied to ${job['companyName']}");
+              } catch (e) {
+                _showMsg("Application failed. Please try again.");
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.deepPurple,
+              minimumSize: const Size(double.infinity, 45),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: const Text("Quick Apply", style: TextStyle(color: Colors.white)),
           )
         ],
       ),
