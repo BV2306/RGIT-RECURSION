@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:user_job_portal/SkillsGap/dreamMap.dart';
 import 'package:user_job_portal/jobs/find_jobs.dart';
 import 'package:user_job_portal/profile.dart';
 import '../services/job_recommendation_service.dart';
@@ -99,7 +100,7 @@ class _JobExplorationPageState extends State<JobExplorationPage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text("Welcome back,", style: TextStyle(color: Colors.grey[600], fontSize: 16)),
-          Text("$name 👋", 
+          Text("Harshad  👋", 
             style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
         ],
       ),
@@ -172,31 +173,50 @@ class _JobExplorationPageState extends State<JobExplorationPage> {
     );
   }
 
-  Widget _buildDiscoveryCTA(BuildContext context) {
-    return Container(
+Widget _buildDiscoveryCTA(BuildContext context) {
+  return GestureDetector(
+    // ✅ Navigation happens here
+    onTap: () {
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (context) => const DreamMap()),
+      );
+    },
+    child: Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 10)],
+        boxShadow: const [
+          BoxShadow(color: Colors.black12, blurRadius: 10, offset: Offset(0, 4))
+        ],
       ),
-      child: const Row(
+      child: Row(
         children: [
-          Icon(Icons.auto_awesome, color: Colors.amber, size: 30),
+          const Icon(Icons.auto_awesome, color: Colors.amber, size: 30),
           const SizedBox(width: 15),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text("AI Smart Search", style: TextStyle(fontWeight: FontWeight.bold)),
-                const Text("Finding jobs that fit your CV...", style: TextStyle(fontSize: 12, color: Colors.grey)),
+                const Text(
+                  "Road to Your Dream Job", 
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)
+                ),
+                Text(
+                  "Enter Your Dream You Will get Plan", 
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade600)
+                ),
               ],
             ),
           ),
+          // Added a small arrow to signify it's clickable
+          const Icon(Icons.arrow_forward_ios, size: 16, color: Colors.grey),
         ],
       ),
-    );
-  }
+    ),
+  );
+}
 
   Widget _buildTopJobCard(Map<String, dynamic> job) {
     return Container(

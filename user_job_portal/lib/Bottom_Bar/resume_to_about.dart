@@ -172,11 +172,11 @@ class _ResumeProfilePageState extends State<ResumeProfilePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text("Resume to About", style: TextStyle(fontWeight: FontWeight.bold)),
+        title: const Text("One-Click Auto Fill", style: TextStyle(fontWeight: FontWeight.bold)),
         actions: [
           IconButton(
             onPressed: _isLoading ? null : _handleAnalyze,
-            icon: _isLoading ? const CircularProgressIndicator(strokeWidth: 2) : const Icon(Icons.psychology),
+            icon: _isLoading ? const CircularProgressIndicator(strokeWidth: 2) : const Icon(Icons.document_scanner_rounded),
             tooltip: "Analyze Resume",
           ),
         ],

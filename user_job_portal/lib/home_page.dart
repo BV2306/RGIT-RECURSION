@@ -1,14 +1,13 @@
+import 'package:curved_labeled_navigation_bar/curved_navigation_bar.dart';
+import 'package:curved_labeled_navigation_bar/curved_navigation_bar_item.dart';
 import 'package:flutter/material.dart';
+
+// Your existing screen imports
 import 'package:user_job_portal/Bottom_Bar/applied_jobs.dart';
 import 'package:user_job_portal/Bottom_Bar/interview_prep.dart';
 import 'package:user_job_portal/Bottom_Bar/job_exploration.dart';
-import 'package:user_job_portal/Bottom_Bar/resume_to_about.dart';
 import 'package:user_job_portal/alert_engine/job_alert_engine_screen.dart';
-import 'package:user_job_portal/interview/interview.dart';
 import 'package:user_job_portal/services/Meetings.dart';
-// Create these files
-
-
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -19,73 +18,63 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   int _currentIndex = 0;
+  final GlobalKey<CurvedNavigationBarState> _bottomNavigationKey = GlobalKey();
 
-  // The 3 screens you requested
+  // Mapping your 5 features
   final List<Widget> _pages = [
     const JobExplorationPage(),
     const MyApplicationsList(),
-    const ResumeProfileApp(),
     const InterviewPrepPage(),
     const MyMeetingsList(),
     const JobAlertEngineScreen(),
-
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      // IndexedStack keeps the state of the pages alive (e.g. scroll position)
+      // backgroundColor should usually match the bar's backgroundColor for the curve effect
+      backgroundColor: const Color.fromARGB(255, 145, 50, 200), 
       body: IndexedStack(
         index: _currentIndex,
         children: _pages,
       ),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _currentIndex,
+      bottomNavigationBar: CurvedNavigationBar(
+        key: _bottomNavigationKey,
+        index: 0,
+        items: const [
+          CurvedNavigationBarItem(
+            child: Icon(Icons.explore_outlined),
+            label: 'Explore',
+          ),
+          CurvedNavigationBarItem(
+            child: Icon(Icons.assignment_turned_in_outlined),
+            label: 'Applied',
+          ),
+          CurvedNavigationBarItem(
+            child: Icon(Icons.psychology_outlined),
+            label: 'AI Prep',
+          ),
+          CurvedNavigationBarItem(
+            child: Icon(Icons.video_camera_front_outlined),
+            label: 'Interviews',
+          ),
+          CurvedNavigationBarItem(
+            child: Icon(Icons.bolt_outlined),
+            label: 'Engine',
+          ),
+          
+        ],
+        color: Colors.white,
+        buttonBackgroundColor: Colors.white,
+        backgroundColor: Colors.transparent, // Allows the body color to show through
+        animationCurve: Curves.easeInOut,
+        animationDuration: const Duration(milliseconds: 400),
         onTap: (index) {
           setState(() {
             _currentIndex = index;
           });
         },
-        selectedItemColor: Colors.deepPurple,
-        unselectedItemColor: Colors.grey,
-        type: BottomNavigationBarType.fixed, // Necessary for 3+ items
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.explore_outlined),
-            activeIcon: Icon(Icons.explore),
-            label: "Explore",
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.assignment_turned_in_outlined),
-            activeIcon: Icon(Icons.assignment_turned_in),
-            label: "Applied",
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.restaurant_menu),
-            activeIcon: Icon(Icons.assignment_turned_in),
-            label: "Resume",
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.psychology_outlined),
-            activeIcon: Icon(Icons.psychology),
-            label: "AI Prep",
-          ),
-          // BottomNavigationBarItem(
-          //   icon: Icon(Icons.psychology_outlined),
-          //   activeIcon: Icon(Icons.psychology),
-          //   label: "Interview Testing",
-          // ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.psychology_outlined),
-            activeIcon: Icon(Icons.psychology),
-            label: "Google Meet Testing",
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.psychology_outlined),
-            activeIcon: Icon(Icons.psychology),
-            label: "alert Engine ",
-          ),
-        ],
+        letIndexChange: (index) => true,
       ),
     );
   }
