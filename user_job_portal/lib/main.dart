@@ -1,16 +1,45 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart'; 
 import 'package:user_job_portal/Register.dart';
 import 'package:user_job_portal/home_page.dart';
 import 'package:user_job_portal/login.dart';
 import 'firebase_options.dart';
 
+// 2. THIS MUST BE OUTSIDE THE CLASS (Top-level)
+// This handles notifications when the app is in the background or terminated
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  await Firebase.initializeApp();
+  print("Handling a background message: ${message.messageId}");
+}
+
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
+
+  // 3. Initialize Firebase Messaging
+  FirebaseMessaging messaging = FirebaseMessaging.instance;
+
+  // 4. Request permissions (Crucial for iOS and Android 13+)
+  NotificationSettings settings = await messaging.requestPermission(
+    alert: true,
+    announcement: false,
+    badge: true,
+    carPlay: false,
+    criticalAlert: false,
+    provisional: false,
+    sound: true,
+  );
+
+  // 5. Set the background handler
+  FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+
+  print('User granted permission: ${settings.authorizationStatus}');
+
   runApp(const MyApp());
 }
 
@@ -26,8 +55,6 @@ class MyApp extends StatelessWidget {
         colorScheme: ColorScheme.fromSeed(seedColor: Colors.deepPurple),
         useMaterial3: true,
       ),
-
-      // ✅ Initial screen based on auth state
       home: StreamBuilder<User?>(
         stream: FirebaseAuth.instance.authStateChanges(),
         builder: (context, snapshot) {
@@ -36,29 +63,18 @@ class MyApp extends StatelessWidget {
               body: Center(child: CircularProgressIndicator()),
             );
           }
-
-          // ✅ If logged in → Home
           if (snapshot.hasData) {
             return const HomePage();
           }
-
-          // ❗ If not logged in → Login
           return const LoginPage();
         },
       ),
-
-      // ✅ ALL ROUTES DEFINED HERE
       routes: {
         '/login': (context) => const LoginPage(),
         '/register': (context) => RegisterPage(),
-
-        // 🔥 IMPORTANT FIX
-        '/main': (context) => const HomePage(), // <-- ADD THIS
-
-        '/home': (context) => const HomePage(), // optional (you can keep both)
+        '/main': (context) => const HomePage(),
+        '/home': (context) => const HomePage(),
       },
-
-      // ✅ Safety fallback (prevents crash)
       onUnknownRoute: (settings) {
         return MaterialPageRoute(
           builder: (context) => const LoginPage(),

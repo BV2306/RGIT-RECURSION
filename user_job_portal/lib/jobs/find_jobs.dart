@@ -1,31 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:user_job_portal/jobs/ApplicationSuccessPage.dart';
+import 'package:user_job_portal/interview/interview.dart'; // Ensure this path is correct
 
 // --- SERVICE LOGIC ---
 class JobService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
-  Stream<List<Map<String, dynamic>>> searchJobs(String query, String selectedRole) {
+  Stream<List<Map<String, dynamic>>> searchJobs(
+    String query,
+    String selectedRole,
+  ) {
     Query<Map<String, dynamic>> jobQuery = _db.collectionGroup('jobs');
 
     return jobQuery.snapshots().map((snapshot) {
-      return snapshot.docs.map((doc) {
-        var data = doc.data();
-        data['id'] = doc.id;
-        data['companyName'] = doc.reference.parent.parent!.id;
-        data['docPath'] = doc.reference.path;
-        return data;
-      }).where((job) {
-        final role = job['role']?.toString().toLowerCase() ?? "";
-        final company = job['companyName']?.toString().toLowerCase() ?? "";
-        final searchLower = query.toLowerCase();
+      return snapshot.docs
+          .map((doc) {
+            var data = doc.data();
+            data['id'] = doc.id;
+            data['companyName'] = doc.reference.parent.parent!.id;
+            data['docPath'] = doc.reference.path;
+            return data;
+          })
+          .where((job) {
+            final role = job['role']?.toString().toLowerCase() ?? "";
+            final company = job['companyName']?.toString().toLowerCase() ?? "";
+            final searchLower = query.toLowerCase();
 
-        bool matchesSearch = role.contains(searchLower) || company.contains(searchLower);
-        bool matchesChip = selectedRole == "All" || job['role'] == selectedRole;
+            bool matchesSearch =
+                role.contains(searchLower) || company.contains(searchLower);
+            bool matchesChip =
+                selectedRole == "All" || job['role'] == selectedRole;
 
-        return matchesSearch && matchesChip;
-      }).toList();
+            return matchesSearch && matchesChip;
+          })
+          .toList();
     });
   }
 
@@ -52,11 +62,12 @@ class JobService {
     WriteBatch batch = _db.batch();
 
     // 1. Write to Company Collection: openings/{company}/jobs/{role}/applicants/{email}
-    DocumentReference companyRef = _db.collection('$docPath/applicants').doc(email);
+    DocumentReference companyRef = _db
+        .collection('$docPath/applicants')
+        .doc(email);
     batch.set(companyRef, applicationData);
 
     // 2. Write to User Collection: candidates/{email}/applications/{uniqueId}
-    // We create a unique ID based on company and role so the user can have multiple distinct applications
     String applicationId = "${companyName}_$role".replaceAll(' ', '_');
     DocumentReference userRef = _db
         .collection('Candidates')
@@ -86,7 +97,12 @@ class _FindJobsPageState extends State<FindJobsPage> {
   String _selectedRole = "All";
 
   final List<String> _filterRoles = [
-    "All", "SDE-1", "Flutter Dev", "ML Engineer", "Data Scientist", "Backend"
+    "All",
+    "SDE-1",
+    "Flutter Dev",
+    "ML Engineer",
+    "Data Scientist",
+    "Backend",
   ];
 
   @override
@@ -121,10 +137,13 @@ class _FindJobsPageState extends State<FindJobsPage> {
                   child: ChoiceChip(
                     label: Text(role),
                     selected: _selectedRole == role,
-                    onSelected: (selected) => setState(() => _selectedRole = role),
+                    onSelected: (selected) =>
+                        setState(() => _selectedRole = role),
                     selectedColor: Colors.deepPurple,
                     labelStyle: TextStyle(
-                      color: _selectedRole == role ? Colors.white : Colors.black,
+                      color: _selectedRole == role
+                          ? Colors.white
+                          : Colors.black,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -136,13 +155,15 @@ class _FindJobsPageState extends State<FindJobsPage> {
             child: StreamBuilder<List<Map<String, dynamic>>>(
               stream: _jobService.searchJobs(_searchQuery, _selectedRole),
               builder: (context, snapshot) {
-                if (snapshot.hasError) return const Center(child: Text("Error loading jobs"));
+                if (snapshot.hasError)
+                  return const Center(child: Text("Error loading jobs"));
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return const Center(child: CircularProgressIndicator());
                 }
 
                 final jobs = snapshot.data ?? [];
-                if (jobs.isEmpty) return const Center(child: Text("No openings found."));
+                if (jobs.isEmpty)
+                  return const Center(child: Text("No openings found."));
 
                 return ListView.builder(
                   padding: const EdgeInsets.all(15),
@@ -164,7 +185,9 @@ class _FindJobsPageState extends State<FindJobsPage> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10)],
+        boxShadow: [
+          BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10),
+        ],
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -175,10 +198,21 @@ class _FindJobsPageState extends State<FindJobsPage> {
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(job['companyName'] ?? "Company",
-                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18, color: Colors.deepPurple)),
-                  Text(job['role'] ?? "Role",
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500)),
+                  Text(
+                    job['companyName'] ?? "Company",
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                      color: Colors.deepPurple,
+                    ),
+                  ),
+                  Text(
+                    job['role'] ?? "Role",
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
                 ],
               ),
               _badgeIndicator("95% Match", Colors.green),
@@ -190,34 +224,139 @@ class _FindJobsPageState extends State<FindJobsPage> {
           _buildSkills(job['skillsRequired']),
           const SizedBox(height: 15),
 
-          // --- UPDATED APPLY BUTTON ---
-          ElevatedButton(
-            onPressed: () async {
-              if (currentUser == null) {
-                _showMsg("Please login to apply");
-                return;
-              }
+          Row(
+            children: [
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    if (currentUser == null) {
+                      _showMsg("Please login to apply");
+                      return;
+                    }
 
-              try {
-                await _jobService.applyToJob(
-                  docPath: job['docPath'],
-                  email: currentUser!.email!,
-                  name: currentUser!.displayName ?? "",
-                  role: job['role'] ?? "Unknown Role",
-                  companyName: job['companyName'] ?? "Unknown Company",
-                );
-                _showMsg("Success! Applied to ${job['companyName']}");
-              } catch (e) {
-                _showMsg("Application failed. Please try again.");
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.deepPurple,
-              minimumSize: const Size(double.infinity, 45),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-            ),
-            child: const Text("Apply Now", style: TextStyle(color: Colors.white)),
-          )
+                    try {
+                      await _jobService.applyToJob(
+                        docPath: job['docPath'],
+                        email: currentUser!.email!,
+                        name: currentUser!.displayName ?? "",
+                        role: job['role'] ?? "Unknown Role",
+                        companyName: job['companyName'] ?? "Unknown Company",
+                      );
+                      _showMsg("Success! Applied to ${job['companyName']}");
+                      if (context.mounted) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                const ApplicationSuccessScreen(),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      _showMsg("Application failed. Please try again.");
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.deepPurple,
+                    minimumSize: const Size(double.infinity, 45),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    "Apply Now",
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              // Inside _buildJobCard ...
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: () async {
+                    if (currentUser == null) {
+                      _showMsg("Please login first");
+                      return;
+                    }
+
+                    // Show a loading indicator
+                    showDialog(
+                      context: context,
+                      barrierDismissible: false,
+                      builder: (context) =>
+                          const Center(child: CircularProgressIndicator()),
+                    );
+
+                    try {
+                      // Fetch User Resume Data
+                      final resumeData = await FirebaseFirestore.instance
+                          .collection('Candidates')
+                          .doc(currentUser!.email)
+                          .collection('resumeProfiles')
+                          .limit(1) // Get the first profile
+                          .get();
+
+                      if (context.mounted)
+                        Navigator.pop(context); // Remove loading
+
+                      List<String> userSkills = [];
+                      List<String> userProjects = [];
+
+                      if (resumeData.docs.isNotEmpty) {
+                        var data = resumeData.docs.first.data();
+
+                        // Logic: First 5 skills
+                        List<dynamic> rawSkills = data['topSkills'] ?? [];
+                        userSkills = rawSkills
+                            .take(5)
+                            .map((e) => e.toString())
+                            .toList();
+
+                        // Logic: 1st project only
+                        List<dynamic> rawProjects = data['projects'] ?? [];
+                        if (rawProjects.isNotEmpty) {
+                          userProjects = [rawProjects.first.toString()];
+                        }
+                      }
+
+                      if (context.mounted) {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => InterviewScreen(
+                              jobRole: job['role'] ?? "AI & Systems Engineer",
+                              skills: userSkills.isNotEmpty
+                                  ? userSkills
+                                  : ["General"],
+                              projects: userProjects.isNotEmpty
+                                  ? userProjects
+                                  : ["Personal Experience"],
+                            ),
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      if (context.mounted) Navigator.pop(context);
+                      _showMsg("Error fetching profile: $e");
+                    }
+                  },
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    minimumSize: const Size(double.infinity, 45),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    "Mock Interview",
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -241,11 +380,15 @@ class _FindJobsPageState extends State<FindJobsPage> {
     List<dynamic> list = skills is List ? skills : [];
     return Wrap(
       spacing: 6,
-      children: list.map((s) => Chip(
-        label: Text(s.toString(), style: const TextStyle(fontSize: 10)),
-        backgroundColor: Colors.grey.shade100,
-        padding: EdgeInsets.zero,
-      )).toList(),
+      children: list
+          .map(
+            (s) => Chip(
+              label: Text(s.toString(), style: const TextStyle(fontSize: 10)),
+              backgroundColor: Colors.grey.shade100,
+              padding: EdgeInsets.zero,
+            ),
+          )
+          .toList(),
     );
   }
 
@@ -263,8 +406,18 @@ class _FindJobsPageState extends State<FindJobsPage> {
   Widget _badgeIndicator(String text, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(color: color.withOpacity(0.1), borderRadius: BorderRadius.circular(10)),
-      child: Text(text, style: TextStyle(color: color, fontWeight: FontWeight.bold, fontSize: 11)),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.1),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.bold,
+          fontSize: 11,
+        ),
+      ),
     );
   }
 }

@@ -12,13 +12,56 @@ class JobAlertEngineScreen extends StatefulWidget {
 
 class _JobAlertEngineScreenState extends State<JobAlertEngineScreen> {
   final TextEditingController _salaryController = TextEditingController();
-  final List<String> _roles = ["Application Development Intern", "Flutter Developer", "UI/UX Designer", "Backend Developer"];
+
+  final List<String> _roles = [
+    "Application Development Intern",
+    "Flutter Developer",
+    "UI/UX Designer",
+    "Backend Developer",
+  ];
+
   final List<String> _locations = ["Mumbai", "Bangalore", "Pune", "Remote"];
 
   String _selectedRole = "Application Development Intern";
   String _selectedLocation = "Mumbai";
-  bool _isLoading = false;
 
+  bool _isLoading = true; 
+  bool _isEngineActive = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _checkEngineStatus();
+  }
+
+  /// 1. CHECK IF USER EXISTS IN ENGINE
+  Future<void> _checkEngineStatus() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('Job_Engine')
+          .doc(user.email!.toLowerCase().trim())
+          .get();
+
+      // If document exists, the engine is considered active for this user
+      if (doc.exists) {
+        setState(() {
+          _isEngineActive = true;
+          _selectedRole = doc.data()?['role'] ?? _roles[0];
+          _selectedLocation = doc.data()?['location'] ?? _locations[0];
+          _salaryController.text = doc.data()?['expectedSalary'].toString() ?? "";
+        });
+      }
+    } catch (e) {
+      debugPrint("Error fetching status: $e");
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  /// 2. START ENGINE (CREATE DOCUMENT)
   Future<void> _activateEngine() async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return;
@@ -26,31 +69,48 @@ class _JobAlertEngineScreenState extends State<JobAlertEngineScreen> {
     setState(() => _isLoading = true);
 
     try {
-      // 1. Get the device token for push notifications
+      String email = user.email!.toLowerCase().trim();
       String? fcmToken = await FirebaseMessaging.instance.getToken();
 
-      // 2. Save preferences to Job_Engine collection
-      await FirebaseFirestore.instance.collection('Job_Engine').doc(user.uid).set({
+      await FirebaseFirestore.instance.collection('Job_Engine').doc(email).set({
         'uid': user.uid,
-        'email': user.email,
+        'email': email,
         'fcmToken': fcmToken,
         'expectedSalary': int.tryParse(_salaryController.text) ?? 0,
         'role': _selectedRole,
         'location': _selectedLocation,
-        'isActive': true,
-        'updatedAt': FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
       });
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("🚀 Match Engine Activated! We'll notify you of new jobs."),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
+      setState(() => _isEngineActive = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Match Engine Started! 🚀")),
+      );
     } catch (e) {
-      debugPrint("Error activating engine: $e");
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text("Error: $e")));
+    } finally {
+      setState(() => _isLoading = false);
+    }
+  }
+
+  /// 3. STOP ENGINE (DELETE DOCUMENT)
+  Future<void> _stopEngine() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    setState(() => _isLoading = true);
+    String email = user.email!.toLowerCase().trim();
+
+    try {
+      // Logic change: Delete the document entirely to stop the engine
+      await FirebaseFirestore.instance.collection('Job_Engine').doc(email).delete();
+
+      setState(() => _isEngineActive = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text("Engine Stopped & Data Removed.")),
+      );
+    } catch (e) {
+      debugPrint("Error stopping engine: $e");
     } finally {
       setState(() => _isLoading = false);
     }
@@ -58,64 +118,84 @@ class _JobAlertEngineScreenState extends State<JobAlertEngineScreen> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading && !_isEngineActive) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text("Job Alert Engine"), elevation: 0),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Center(child: Icon(Icons.radar, size: 80, color: Colors.blueAccent)),
-            const SizedBox(height: 20),
-            const Text("Define Your Target", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            const Text("The engine will scan every new job post and alert you if it fits your profile.", 
-              style: TextStyle(color: Colors.grey)),
-            const SizedBox(height: 30),
+      appBar: AppBar(
+        title: const Text("Job Alert Engine"),
+        elevation: 0.5,
+        backgroundColor: Colors.white,
+        foregroundColor: Colors.black,
+      ),
+      body: _isEngineActive ? _buildRunningUI() : _buildFormUI(),
+    );
+  }
 
-            // Salary Input
-            const Text("Minimum Monthly Salary", style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _salaryController,
-              keyboardType: TextInputType.number,
-              decoration: InputDecoration(
-                hintText: "e.g. 50000",
-                filled: true,
-                fillColor: Colors.grey[100],
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none),
-              ),
-            ),
-            const SizedBox(height: 20),
+  // --- UI Methods stay mostly same but reflect the new logic ---
 
-            // Role Dropdown
-            const Text("Preferred Role", style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            _buildDropdown(_roles, _selectedRole, (val) => setState(() => _selectedRole = val!)),
-            const SizedBox(height: 20),
+  Widget _buildRunningUI() {
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.radar, size: 100, color: Colors.green),
+          const SizedBox(height: 24),
+          const Text("Engine Active", style: TextStyle(fontSize: 26, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 16),
+          Text(
+            "Searching for $_selectedRole positions.\nYour data is currently live in our matching pool.",
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.grey, fontSize: 16),
+          ),
+          const SizedBox(height: 48),
+          _buildButton("STOP & DELETE DATA", Colors.red, _stopEngine),
+        ],
+      ),
+    );
+  }
 
-            // Location Dropdown
-            const Text("Work Location", style: TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 8),
-            _buildDropdown(_locations, _selectedLocation, (val) => setState(() => _selectedLocation = val!)),
+  Widget _buildFormUI() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Center(child: Icon(Icons.settings_input_antenna, size: 80, color: Colors.blueAccent)),
+          const SizedBox(height: 20),
+          const Text("Engine Offline", style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const Text("Configure your filters to start matching.", style: TextStyle(color: Colors.grey)),
+          const SizedBox(height: 30),
+          _label("Minimum Monthly Salary"),
+          TextField(controller: _salaryController, keyboardType: TextInputType.number, decoration: _inputStyle("e.g. 50000")),
+          const SizedBox(height: 20),
+          _label("Preferred Role"),
+          _buildDropdown(_roles, _selectedRole, (val) => setState(() => _selectedRole = val!)),
+          const SizedBox(height: 20),
+          _label("Work Location"),
+          _buildDropdown(_locations, _selectedLocation, (val) => setState(() => _selectedLocation = val!)),
+          const SizedBox(height: 40),
+          _buildButton("START MATCH ENGINE", Colors.black, _activateEngine),
+        ],
+      ),
+    );
+  }
 
-            const SizedBox(height: 40),
-            SizedBox(
-              width: double.infinity,
-              height: 55,
-              child: ElevatedButton(
-                onPressed: _isLoading ? null : _activateEngine,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.black,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
-                child: _isLoading 
-                  ? const CircularProgressIndicator(color: Colors.white)
-                  : const Text("START MATCH ENGINE", style: TextStyle(color: Colors.white, fontSize: 16)),
-              ),
-            ),
-          ],
-        ),
+  Widget _label(String text) => Padding(padding: const EdgeInsets.only(bottom: 8.0), child: Text(text, style: const TextStyle(fontWeight: FontWeight.bold)));
+
+  InputDecoration _inputStyle(String hint) => InputDecoration(hintText: hint, filled: true, fillColor: Colors.grey[100], border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide.none));
+
+  Widget _buildButton(String text, Color color, VoidCallback onPressed) {
+    return SizedBox(
+      width: double.infinity,
+      height: 55,
+      child: ElevatedButton(
+        onPressed: _isLoading ? null : onPressed,
+        style: ElevatedButton.styleFrom(backgroundColor: color, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+        child: _isLoading ? const CircularProgressIndicator(color: Colors.white) : Text(text, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
     );
   }
