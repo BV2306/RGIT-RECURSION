@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:syncfusion_flutter_pdfviewer/pdfviewer.dart';
 import 'package:intl/intl.dart';
 import '../services/leetcode_service.dart';
@@ -97,6 +99,30 @@ class _ApplicantDetailsScreenState extends State<ApplicantDetailsScreen> {
         email: _applicant['id'],
         newStatus: 'Interview Scheduled',
       );
+
+      // Trigger n8n webhook for email notification
+      try {
+        debugPrint('Preparing to send webhook...');
+        final formattedDate = DateFormat('EEE, dd MMM yyyy – hh:mm a').format(scheduledAt);
+        final webhookUrl = "https://vansh-bhatt.app.n8n.cloud/webhook-test/schedule-interview";
+        final applicantName = _applicant['name'] ?? 'Applicant';
+        final applicantEmail = _applicant['id'] ?? '';
+        final meetingMessage = 'Your online interview is scheduled for $formattedDate. Please log in to your candidate portal at the scheduled time to join the video call.';
+        
+        final response = await http.post(
+          Uri.parse(webhookUrl),
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({
+            'email': applicantEmail,
+            'name': applicantName,
+            'message': meetingMessage,
+          }),
+        );
+        debugPrint('Webhook response status: ${response.statusCode}');
+        debugPrint('Webhook response body: ${response.body}');
+      } catch (e) {
+        debugPrint('Webhook error Exception: $e');
+      }
 
       setState(() {
         _meetingData = result;
